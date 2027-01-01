@@ -9,27 +9,26 @@ section .bss
 inbuf:   resb 65536
 inpos:   resq 1
 inlen:   resq 1
-gtab:    resb 512              ; global rules: symbol -> 2 characters
-ltab:    resb 512              ; local rules for the current strand
+gtab:    resb 512              
+ltab:    resb 512              
 gstack:  resb 256
 lstack:  resb 256
 gsp:     resq 1
 lsp:     resq 1
 width:   resq 1
 height:  resq 1
-fps:     resq 1                ; frames per second x 1000
+fps:     resq 1               
 levels:  resq 1
-pixels:  resq 1                ; width x height
+pixels:  resq 1           
 delay:   resq 2
-step:    resq 1                ; draw every step-th pixel
-winsize: resw 4                ; terminal rows, columns
-planes:  resb MAXPIX * 3       ; red, green, blue
+step:    resq 1        
+winsize: resw 4               
+planes:  resb MAXPIX * 3       
 out:     resb MAXPIX * 24 + 4096
 
 section .text
 global _start
 
-; next byte of the file in eax, or -1 at the end
 raw:
     mov rax, [inpos]
     cmp rax, [inlen]
@@ -47,7 +46,7 @@ raw:
     movzx edx, byte [inbuf + rax]
     inc rax
     mov [inpos], rax
-    cmp edx, 13                ; ignore Windows line endings
+    cmp edx, 13                
     je raw
     mov eax, edx
     ret
@@ -55,7 +54,6 @@ raw:
     mov eax, -1
     ret
 
-; next character after undoing the global substitutions
 gchar:
     mov rbx, [gsp]
     test rbx, rbx
@@ -80,7 +78,6 @@ gchar:
 .done:
     ret
 
-; next RLE letter of the strand as a number 0-51, or -1 at the end of it
 letter:
     mov rbx, [lsp]
     test rbx, rbx
@@ -117,11 +114,11 @@ letter:
 .done:
     ret
 
-; read a header number into r8 (x1000), so "10" and "10.0" both work
+
 number:
     xor r8d, r8d
     mov r9d, 1000
-    xor r10d, r10d             ; 1 after a decimal point
+    xor r10d, r10d         
 .next:
     call raw
     cmp eax, '.'
@@ -151,7 +148,6 @@ number:
 .done:
     ret
 
-; add the number in eax (0-255) to the output at rdi
 decimal:
     xor ecx, ecx
     mov ebx, 10
@@ -171,7 +167,6 @@ decimal:
     stosb
     ret
 
-; add the colour of pixel rsi as "R;G;B;"
 colour:
     movzx eax, byte [planes + rsi]
     call decimal
@@ -180,7 +175,6 @@ colour:
     movzx eax, byte [planes + MAXPIX * 2 + rsi]
     jmp decimal
 
-; write rdx bytes from rsi to the screen
 print:
     mov eax, 1
     mov edi, 1
@@ -193,7 +187,7 @@ print:
     ret
 
 _start:
-    ; header: width height fps levels
+
 %macro header 1
     call number
     mov rax, r8
@@ -229,7 +223,7 @@ _start:
     mov [delay], rax
     mov [delay + 8], rdx
 
-rules:                         ; second line: the global rules
+rules:                      
     call raw
     cmp eax, 10
     je started
@@ -248,12 +242,12 @@ started:
     call print
 
 frame:
-    xor r15d, r15d             ; colour plane 0, 1, 2
+    xor r15d, r15d           
 strand:
     call gchar
     cmp eax, -1
     je quit
-local:                         ; local rules end at a space
+local:                      
     cmp eax, ' '
     je body
     mov r12d, eax
@@ -266,13 +260,13 @@ local:                         ; local rules end at a space
     je quit
     jmp local
 body:
-    imul r14, r15, MAXPIX      ; where this plane starts
-    xor r13d, r13d             ; pixel number
+    imul r14, r15, MAXPIX    
+    xor r13d, r13d            
 run:
     call letter
     cmp eax, -1
     je strand_done
-    imul eax, eax, 255         ; scale the value to 0-255
+    imul eax, eax, 255     
     mov rcx, [levels]
     dec rcx
     xor edx, edx
@@ -297,22 +291,21 @@ strand_done:
     cmp r15, 3
     jl strand
 
-    ; how much must the picture shrink to fit the terminal?
     mov r12d, 1
-    mov eax, 16                ; ioctl: ask for the terminal size
+    mov eax, 16               
     mov edi, 1
     mov esi, 0x5413
     mov rdx, winsize
     syscall
     test rax, rax
-    jnz sized                  ; not a terminal: keep full size
-    movzx ecx, word [winsize]      ; rows
-    movzx ebx, word [winsize + 2]  ; columns
+    jnz sized                  
+    movzx ecx, word [winsize]     
+    movzx ebx, word [winsize + 2] 
     test ecx, ecx
     jz sized
     test ebx, ebx
     jz sized
-    add ecx, ecx               ; two pixels per row
+    add ecx, ecx              
 fit:
     mov rax, r12
     imul rax, rbx
@@ -329,43 +322,43 @@ sized:
     cmp r12, [step]
     je draw
     mov [step], r12
-    mov rsi, clear             ; size changed: clear the screen
+    mov rsi, clear           
     mov edx, 4
     call print
 draw:
-    ; each character shows two pixels, one above the other
+   
     mov rdi, out
-    mov eax, 0x00485B1B        ; ESC [ H
+    mov eax, 0x00485B1B        
     stosd
     dec rdi
-    xor r12d, r12d             ; y
+    xor r12d, r12d            
 line:
-    xor r13d, r13d             ; x
+    xor r13d, r13d          
 cell:
     mov rsi, r12
     imul rsi, [width]
     add rsi, r13
-    mov eax, 0x38335B1B        ; ESC [ 3 8
+    mov eax, 0x38335B1B      
     stosd
-    mov eax, 0x003B323B        ; ;2;
+    mov eax, 0x003B323B       
     stosd
     dec rdi
-    call colour                ; top pixel = text colour
-    mov eax, 0x323B3834        ; 48;2
+    call colour               
+    mov eax, 0x323B3834       
     stosd
     mov al, ';'
     stosb
     mov rax, r12
     add rax, [step]
     cmp rax, [height]
-    jge .same                  ; no row below: repeat this one
+    jge .same                
     mov rax, [step]
     imul rax, [width]
     add rsi, rax
 .same:
-    call colour                ; bottom pixel = background
+    call colour               
     mov byte [rdi - 1], 'm'
-    mov eax, 0x008096E2        ; upper half block
+    mov eax, 0x008096E2        
     stosd
     dec rdi
     add r13, [step]
@@ -376,7 +369,7 @@ cell:
     add r12, [step]
     add r12, [step]
     cmp r12, [height]
-    jge shown                  ; no new line after the last row, so no scrolling
+    jge shown                 
     mov al, 10
     stosb
     jmp line
@@ -386,7 +379,7 @@ shown:
     mov rdx, rdi
     sub rdx, rsi
     call print
-    mov eax, 35                ; wait before the next frame
+    mov eax, 35               
     mov rdi, delay
     xor esi, esi
     syscall
